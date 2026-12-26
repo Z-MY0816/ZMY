@@ -4,12 +4,18 @@
 TEMU 后台运营 · 把后台理清楚：上架核价、备货发货、售后纠纷、对账结算。
 
 - 源文件：`index.html`（单文件，无外部依赖，双击即可打开）
-- 线上地址（开启 GitHub Pages 后）：https://z-my0816.github.io/ZMY/
-- 页面上的姓名、微信、邮箱、店铺/类目是占位内容，点一下即可修改
+- 头像：`avatar.png`
+- 线上地址：https://z-my0816.github.io/ZMY/
+- 演示稿技能：`xingren-slides/`
 
-### 开启 GitHub Pages
+### 页面板块
 
-1. 打开仓库 Settings → Pages
-2. Build and deployment：Source 选 `Deploy from a branch`
-3. Branch 选 `main`，目录选 `/ (root)`，点 Save
-4. 等待 1–2 分钟，访问 https://z-my0816.github.io/ZMY/
+首屏 → 公开档案 → 工作台 → AI ZMY 对话 → 技能树 → 作品与文件 → 日清 · 周盘 · 月结 → 传送门
+
+- 日清 10 项 / 周盘 6 项 / 月结 5 项清单可勾选，进度保存在浏览器本地
+- AI ZMY 对话为纯前端规则演示
+- 微信、邮箱、公众号入口目前是占位，补上后即可对外
+
+### 更新主页
+
+直接替换仓库根目录的 `index.html`（以及需要的 `avatar.png`），等待 1–2 分钟 GitHub Pages 自动生效。
