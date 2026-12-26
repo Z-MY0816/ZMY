@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>杏仁 · 演示</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#081326;color:#f2f6ff;font-family:Arial,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif}
+html,body{height:100%;overflow:hidden}body{display:flex;align-items:center;justify-content:center}
+#screen{width:min(100vw,177.77778vh);height:min(56.25vw,100vh);position:relative;overflow:hidden;touch-action:pan-y;outline:none}
+svg{display:block;width:100%;height:100%;font-family:Arial,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif}
+#page{height:100%}.in{animation:fade .36s ease-out}@keyframes fade{from{opacity:.45;transform:translateY(5px)}to{opacity:1;transform:none}}
+nav{position:absolute;right:4.8%;bottom:3.2%;display:flex;align-items:center;color:var(--nav);font-size:clamp(12px,min(1.22vw,2.17vh),22px)}
+button{border:0;background:none;cursor:pointer;font:inherit;color:inherit;padding:.35em .58em;border-radius:5px}
+button:disabled{opacity:.25;cursor:default}button:hover:not(:disabled),button:focus-visible{outline:1px solid currentColor}
+#panel{position:fixed;inset:0;top:0;bottom:0;left:0;right:0;overflow:auto;z-index:8;background:rgba(4,15,38,.96);padding:3vw 6vw;color:white}
+#panel h2{font-size:clamp(20px,2.3vw,42px);margin:1em 0}
+#panel p{max-width:38em;line-height:1.7;font-size:clamp(17px,2vw,35px)}
+#panel button{float:right}#list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(370px,100%),1fr));gap:18px}#list button{padding:0;overflow:hidden;aspect-ratio:16/9}
+#pages{display:none}#error{margin:4em;white-space:pre-wrap}#toast{position:absolute;left:5%;bottom:9%;background:#101e35;color:white;padding:9px 16px;border-radius:6px}
+@media(max-width:610px){#screen{overflow:visible}nav{bottom:auto;top:100%;right:0;left:0;justify-content:center;font-size:15px;color:white;background:#081326}button{padding:.22em .38em}}
+@media(max-width:610px) and (orientation:landscape){#screen{width:min(100vw,156vh);height:min(56.25vw,87.75vh);margin-bottom:32px}}@media(prefers-reduced-motion:reduce){.in{animation:none}}
+@page{size:16in 9in;margin:0}
+@media print{html,body{display:block;height:auto;overflow:visible;background:white}#screen,#panel{display:none!important}#pages{display:block}#pages section{width:100vw;height:100vh;overflow:hidden;break-after:page}#pages section:last-child{break-after:auto}}
+</style></head><body>
+<main id="screen" tabindex="0" aria-label="演示文稿"><div id="page" aria-live="polite"></div><nav><button id="prev" title="上一页 ←" aria-label="上一页">←</button><button id="grid" title="目录 G">目录</button><button id="paint" title="换色 T">换色</button><button id="note" title="讲稿 N（投屏可见）">讲稿</button><button id="full" title="全屏 F">全屏</button><button id="next" title="下一页 →" aria-label="下一页">→</button></nav><div id="toast" hidden></div></main>
+<div id="panel" role="dialog" aria-modal="true" hidden><button id="close">关闭 ×</button><div id="content"></div></div>
+<div id="pages"></div>
+<script id="data" type="application/json">__DECK_DATA__</script>
+<script>
+/* RENDERER */
+const themes={
+ ocean:['#f6f9ff','#11274c','#455d7c','#1456e5','#00a59e','#bb5221','#d8e3f4','#0b214c','#87e8eb','#bdcff0','#ffb65c'],
+ jade:['#f0f8f5','#103c38','#426962','#006957','#27a696','#aa5123','#cde0db','#053632','#8ae9c7','#c3dfd9','#ffb66a'],
+ clay:['#fff9ef','#42271d','#745345','#ac3e27','#c58226','#235c78','#e9d9c2','#401d1e','#ffb975','#eccfc0','#86deea']
+};
+const esc=x=>String(x).replace(/[&<>"']/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[k]));
+const num=x=>String(x).padStart(2,'0');
+function layout(s){
+ if(s.hero)return 'hero';
+ if(s.metrics)return 'metrics';
+ if(s.checks)return 'sheet';
+ if(s.focus)return 'focus';
+ if(s.steps)return 'steps';
+ if(s.paragraphs)return 'story';
+ throw Error('缺少正文内容');
+}
+function width(t){return Array.from(t).reduce((a,c)=>a+(/[0-9]/.test(c)?.58:/[ .,il]/.test(c)?.31:c.charCodeAt(0)<128?.74:1),0)}
+function lines(t,limit){
+ let a=[],line='';
+ for(let part of t.match(/[A-Za-z0-9.%-]+|./gu)||[]){
+  if(line && width(line+part)>limit&&!/^[，。、？！：；”）]/.test(part)){a.push(line);line=''}
+  line+=part
+ }if(line)a.push(line);return a
+}
+function draw(deck,i,theme,prefix){
+ let s=deck.slides[i], kind=layout(s),dark=kind==='hero'||kind==='steps'&&i===deck.slides.length-1;
+ let [paper,ink,muted,blue,green,warn,line,navy,ice,fog,gold]=themes[theme];
+ let bg=dark?navy:paper,fg=dark?'#fff':ink,sub=dark?fog:muted,accent=dark?ice:blue,rule=dark?'#ffffff':line;
+ let a=[],add=x=>a.push(x),pid=prefix+i;
+ function text(x,y,t,size=30,color=fg,bold=400,max=1400,anchor='start',min=23){
+  if(t===undefined||t===null||t==='')throw Error('缺少文字');
+  t=String(t);size=Math.min(size,Math.floor(max/Math.max(.1,width(t))));
+  if(size<min)throw Error('文字过长，请精简或拆页：'+t);
+  add('<text x="'+x+'" y="'+y+'" fill="'+color+'" font-size="'+size+'" font-weight="'+bold+'" text-anchor="'+anchor+'">'+esc(t)+'</text>')
+ }
+ function para(x,y,t,w,size,leading,n,color=fg,weight=400){
+  let ls=lines(t,w/size-1);
+  if(ls.length>n)throw Error('段落过长，请精简或拆页：'+t);
+  ls.forEach((p,k)=>text(x,y+k*leading,p,size,color,weight,w))
+ }
+ function rect(x,y,w,h,c,r=0,o=1){add('<rect x="'+x+'" y="'+y+'" rx="'+r+'" width="'+w+'" height="'+h+'" fill="'+c+'" opacity="'+o+'"/>')}
+ function dot(x,y,r,c,o=1){add('<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+c+'" opacity="'+o+'"/>')}
+ function path(d,c,w=2,o=1,ext=''){add('<path d="'+d+'" stroke="'+c+'" stroke-width="'+w+'" fill="none" opacity="'+o+'" '+ext+'/>')}
+ const hr=(x,y,l,c=rule,o=dark?.25:1)=>path('M'+x+' '+y+'h'+l,c,2,o);
+ function pin(x,y,c){dot(x,y,32,c,.16);dot(x,y,16,c);dot(x,y,6,bg)}
+ rect(0,0,1600,900,bg);
+ if(kind==='hero'){
+  add('<defs><linearGradient id="r'+pid+'" x1="0" y1="0" x2="1" y2="0"><stop stop-color="'+green+'" stop-opacity=".01"/><stop offset=".51" stop-color="'+ice+'"/><stop offset="1" stop-color="'+gold+'"/></linearGradient><radialGradient id="g'+pid+'"><stop stop-color="'+blue+'" stop-opacity=".95"/><stop offset="1" stop-color="'+blue+'" stop-opacity="0"/></radialGradient></defs>');
+  dot(1235,430,670,'url(#g'+pid+')');
+  for(let d=60;d<=390;d+=66)add('<circle cx="1200" cy="435" r="'+d+'" fill="none" stroke="'+ice+'" opacity=".23" stroke-dasharray="2 7"/>');
+  for(let j=0;j<60;j++){
+   let u=j/59,ang=j*Math.PI/30,r=j%5===0?342:350;
+   path('M'+(1200+r*Math.cos(ang))+' '+(435+r*Math.sin(ang))+' L'+(1200+358*Math.cos(ang))+' '+(435+358*Math.sin(ang)),ice,1.7,.5)
+  }
+  for(let j=0;j<66;j++){
+   let u=j/65,k=Math.sin(u*Math.PI);
+   path('M 635 '+(750-200*u)+' C '+(832+150*u)+' '+(810-1200*u)+' '+(982+125*u)+' '+(120+1100*u)+' 1200 435 C '+(1330+270*u)+' '+(64+310*u)+' '+(1570-90*u)+' '+(127+624*u)+' 1710 '+(230+430*u),'url(#r'+pid+')',1.95,.43+.53*k)
+  }
+  pin(1200,435,gold);
+  text(94,338,s.hero[0],108,fg,700,708,'start',62);
+  text(94,482,s.hero[1],108,accent,700,708,'start',62);
+  para(100,601,s.lead,680,33,51,3,sub);
+  rect(100,735,58,5,gold);text(100,784,deck.by,29,fg,500,880);
+ }else{
+  text(93,201,s.title,62,fg,700,1410,'start',43);
+  if(s.lead)text(98,269,s.lead,32,sub,400,1400,'start',26);
+ }
+ if(kind==='metrics'){
+  let m=s.metrics;
+  if(![1,2,3].includes(m.length)||m.some(d=>!(Number.isFinite(d.actual)&&d.actual>=0&&Number.isFinite(d.target)&&d.target>0)))throw Error('需要 1–3 组有效的实际值和正目标');
+  let top=1+Math.max(.12,Math.max(...m.map(d=>d.actual/d.target))-.94),start=495,len=752,goal=start+len/top;
+  text(start,356,'目标完成率',23,sub,500);text(goal,356,'100%',24,sub,700,102,'middle');
+  let n=m.length,dy=n===3?130:179,mid=555;
+  m.forEach((d,j)=>{
+   let pct=d.actual/d.target,y=mid+(j-(n-1)/2)*dy,c=pct>=1?blue:warn;
+   text(100,y-23,d.name,30,ink,700,370);
+   text(100,y+29,d.actual+' '+d.unit+'   /   目标 '+d.target+' '+d.unit,27,muted,400,378);
+   rect(start,y-17,len,34,line,5);if(pct)rect(start,y-17,len*pct/top,34,c,5);
+   if(pct>1)rect(goal,y-17,len*(pct-1)/top,34,green,3);
+   let p=+(100*pct).toFixed(1);if(p===100&&pct!==1)p=pct>1?'>100':'<100';
+   text(1496,y+21,p+'%',68,c,700,226,'end')
+  });
+  path('M'+goal+' 371V756',fg,2.2,.72,'stroke-dasharray="6 6"');
+ }
+ if(kind==='focus'){
+  let n=s.items.length;if(n<2||n>4)throw Error('需 2–4 个并列条目');
+  rect(98,351,633,384,navy,18);
+  for(let j=0;j<27;j++)path('M100 '+(653+j*2.8)+' Q 263 '+(548+j*6)+' 407 '+(668-j*1.1)+' T 729 '+(647+j*3),ice,1.45,.25);
+  rect(143,403,51,5,gold);
+  text(141,477,s.focus,42,'white',700,550,'start',32);
+  para(143,547,s.detail,540,28,43,2,fog);
+  text(819,386,s.group,26,muted,500,660);
+  let dy=312/n;
+  s.items.forEach((v,j)=>{let y=423+j*dy;hr(820,y,675);text(820,y+dy*.64,num(j+1),28,blue,700);text(914,y+dy*.66,v,n>3?34:39,ink,700,570,'start',30)});
+ }
+ if(kind==='sheet'){
+  if(s.steps.length!==3||s.checks.length<2||s.checks.length>3)throw Error('核对页需 3 个节点和 2–3 个检查项');
+  path('M117 385V663',line,4);
+  s.steps.forEach(([label,desc],j)=>{let y=389+138*j;dot(117,y-6,14,paper);dot(117,y-6,8,blue);
+   text(157,y,label,28,blue,700,570);text(156,y+53,desc,30,ink,500,700,'start',26)});
+  add('<g transform="rotate(-4 1185 540)">');
+  rect(924,341,558,404,blue,11,.13);rect(911,327,558,404,blue,11,.38);rect(897,312,558,404,'white',11);
+  rect(897,312,558,103,navy,11);rect(897,397,558,18,navy);text(937,385,s.sheet,35,'white',700,469);
+  for(let j=0;j<9;j++){dot(952+j*56,325,7,ink);rect(948+j*56,293,8,35,sub,4)}
+  let h=275/s.checks.length;
+  s.checks.forEach((t,j)=>{let y=435+j*h;let ls=lines(t,14);if(ls.length>2)throw Error('检查项过长');
+   if(j)hr(938,y,475);y+=h/2;rect(941,y-18,36,36,blue,7);path('M948 '+(y-1)+'l7 8 14 -16','white',4);
+   ls.forEach((l,k)=>text(1000,y+9-(ls.length-1)*18+k*36,l,26,ink,500,430));
+  });add('</g>')
+ }
+ if(kind==='steps'){
+  let n=s.steps.length;if(n<2||n>4)throw Error('需要 2–4 个步骤');
+  let dx=1400/n;
+  for(let j=0;j<26;j++){let u=j/25;path('M0 '+(510-170*u)+' Q 80 '+(330+260*u)+' 136 437 H '+(136+dx*(n-1))+' Q '+(1420-290*u)+' '+(225+410*u)+' 1680 '+(460-200*u),accent,1.5,.27)}
+  s.steps.forEach(([label,desc],j)=>{let x=101+dx*j;pin(x+35,437,j===0?(dark?gold:warn):accent);text(x,552,num(j+1),26,accent,700);text(x,625,label,45,fg,700,dx-50,'start',30);para(x,686,desc,dx-30,28,43,3,sub)});
+ }
+ if(kind==='story'){
+  if(s.paragraphs.length<1||s.paragraphs.length>3)throw Error('观点页需 1–3 段');
+  let n=s.paragraphs.length;
+  s.paragraphs.forEach(([label,desc],j)=>{let y=550+(j-(n-1)/2)*151;hr(98,y-70,1400);text(100,y+9,label,36,blue,700,420);para(565,y-5,desc,924,30,44,2,ink)})
+ }
+ rect(99,55,12,25,accent,2);rect(117,46,12,34,accent,2,.46);
+ text(152,78,deck.label,24,fg,700,580);text(1442,78,s.section,23,sub,400,560,'end');
+ text(1500,78,num(i+1),24,accent,700,54,'end');
+ hr(99,815,1400);
+ rect(99,813,1400*(i+1)/deck.slides.length,4,accent);
+ if(kind!=='hero')text(100,858,s.source||deck.by,23,sub,400,915,'start',19);
+ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" role="img" aria-label="'+esc(s.title||s.hero.join(''))+'">'+a.join('')+'</svg>'
+}
+/* PLAYER */
+const $=id=>document.getElementById(id);
+let deck=JSON.parse($('data').textContent),i=0,theme=deck.theme||'ocean',count=deck.slides.length,pages=[],timer;
+function toast(t){$('toast').textContent=t;$('toast').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('toast').hidden=true,1800)}
+function refresh(){
+ pages=deck.slides.map((s,k)=>draw(deck,k,theme,'p'));
+ $('pages').innerHTML=deck.slides.map((s,k)=>'<section>'+draw(deck,k,theme,'print')+'</section>').join('');
+}
+function show(k){
+ i=Math.min(count-1,Math.max(0,k));$('panel').hidden=true;
+ $('page').innerHTML=pages[i];$('page').className='';void $('page').offsetHeight;$('page').className='in';
+ let kind=layout(deck.slides[i]);
+ $('screen').style.setProperty('--nav',themes[theme][kind==='hero'||(kind==='steps'&&i===count-1)?9:2]);
+ $('prev').disabled=i===0;$('next').disabled=i===count-1;
+ document.title=deck.label+' · '+(i+1)+' / '+count;
+}
+function closePanel(){$('panel').hidden=true;$('screen').focus()}
+function panel(html){$('panel').hidden=false;$('content').innerHTML=html;$('panel').scrollTop=0;$('close').focus()}
+function index(){
+ panel('<h2>选择页面</h2><div id="list">'+pages.map((p,k)=>'<button data-k="'+k+'" aria-label="第 '+(k+1)+' 页">'+draw(deck,k,theme,'g')+'</button>').join('')+'</div>');
+ $('list').querySelectorAll('button').forEach(b=>b.onclick=()=>show(+b.dataset.k))
+}
+function notes(){let s=deck.slides[i];panel('<h2>'+esc(s.title||s.hero.join(''))+'</h2><p>'+esc(s.notes||'本页没有补充说明。')+'</p><p>← → 翻页　G 目录　T 换色　N 讲稿　F 全屏</p>')}
+function paint(){let a=Object.keys(themes);theme=a[(a.indexOf(theme)+1)%a.length];refresh();show(i);toast({ocean:'海蓝',jade:'松绿',clay:'陶土'}[theme])}
+function full(){try{let f=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();if(f&&f.catch)f.catch(()=>toast('请使用浏览器的全屏功能'))}catch(e){toast('请使用浏览器的全屏功能')}}
+$('prev').onclick=()=>show(i-1);$('next').onclick=()=>show(i+1);$('full').onclick=full;$('paint').onclick=paint;$('note').onclick=notes;$('grid').onclick=index;$('close').onclick=closePanel;
+document.addEventListener('keydown',e=>{
+ if(e.ctrlKey||e.altKey||e.metaKey)return;
+ let k=e.key.toLowerCase();if(!$('panel').hidden){if(['escape','n','g'].includes(k))closePanel();return}
+ if(k===' '&&e.target.tagName==='BUTTON')return;
+ let map={arrowleft:()=>show(i-1),arrowright:()=>show(i+1),pageup:()=>show(i-1),pagedown:()=>show(i+1),' ':()=>show(i+1),home:()=>show(0),end:()=>show(count-1),f:full,t:paint,n:notes,g:index};
+ if(Object.prototype.hasOwnProperty.call(map,k)){e.preventDefault();map[k]()}
+});
+let start;$('page').ontouchstart=e=>start=e.touches[0].clientX;$('page').ontouchend=e=>{let d=e.changedTouches[0].clientX-start;if(Math.abs(d)>42)show(i+(d<0?1:-1))};
+try{refresh();show(parseInt(new URLSearchParams(location.search).get('slide'),10)-1||0)}catch(e){$('page').innerHTML='<p id="error">'+esc(e.message)+'</p>';console.error(e)}
+</script></body></html>

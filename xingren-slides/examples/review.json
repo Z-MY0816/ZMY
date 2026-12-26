@@ -1,0 +1,25 @@
+{
+  "label": "课堂小样",
+  "by": "工作坊小组",
+  "theme": "ocean",
+  "slides": [
+    {
+      "section": "准备情况",
+      "title": "物料全部备齐，报名仍有空位",
+      "metrics": [
+        {
+          "name": "备齐讲义",
+          "actual": 10,
+          "target": 10,
+          "unit": "份"
+        },
+        {
+          "name": "报名",
+          "actual": 7,
+          "target": 10,
+          "unit": "人"
+        }
+      ]
+    }
+  ]
+}
